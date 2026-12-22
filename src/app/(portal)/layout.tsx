@@ -16,14 +16,15 @@ export default function PortalLayout({ children }: LayoutProps<"/">) {
 }
 
 /**
- * Menú según el empleado: Mantenimiento solo para los Responsables de Mantenimiento.
+ * Menú según el empleado: Mantenimiento solo para los Responsables de Mantenimiento y los Auditores de Checklist.
  * El dato viene en la sesión (login); las sesiones abiertas antes de existir el campo lo piden a Odoo.
  */
 async function PortalNav() {
   const session = await getSession();
   let maintenance = session?.maintenance;
   if (session && maintenance === undefined) {
-    maintenance = Boolean((await odooGetMe(session.odooToken))?.responsable_mantenimiento);
+    const me = await odooGetMe(session.odooToken);
+    maintenance = Boolean(me?.responsable_mantenimiento || me?.auditor_checklist);
   }
   return <SidebarNav maintenance={maintenance ?? false} />;
 }

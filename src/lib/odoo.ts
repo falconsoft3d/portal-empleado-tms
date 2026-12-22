@@ -9,6 +9,8 @@ export type OdooEmployee = {
   work_email: string;
   /** Responsable de Mantenimiento: ve la sección Mantenimiento (Fichas Mecánicas). */
   responsable_mantenimiento?: boolean;
+  /** Auditor de Checklist (Portal): ve Mantenimiento con el Historial de Chequeos / Checklist. */
+  auditor_checklist?: boolean;
 };
 
 export type LoginResult =
@@ -777,8 +779,17 @@ export type MaintenanceOrderDetail = MaintenanceOrder & {
   employees: { id: number; name: string }[];
 };
 
-/** Fichas donde el empleado es Responsable: activas (Abierta / En Reparación) e historial. */
-export type Maintenance = { active: MaintenanceOrder[]; history: MaintenanceOrder[] };
+/**
+ * Pantalla Mantenimiento. Fichas donde el empleado es Responsable: activas (Abierta / En Reparación) e historial
+ * (`can_fichas`). `can_checklists`: es Auditor de Checklist. `checklist_url`: link para realizar un checklist.
+ */
+export type Maintenance = {
+  active: MaintenanceOrder[];
+  history: MaintenanceOrder[];
+  can_fichas?: boolean;
+  can_checklists?: boolean;
+  checklist_url?: string;
+};
 
 /** Cambios de una tarea: solo se envían las claves modificadas. */
 export type MaintenanceLineChange = {
@@ -854,6 +865,90 @@ export function odooMaintenanceState(token: string, id: number, action: "repair"
   return maintenanceRequest<MaintenanceOrderDetail>(`/${id}/state`, token, {
     method: "POST",
     body: JSON.stringify({ action }),
+  });
+}
+
+/** Chequeo / Checklist (resumen). Fechas ISO con zona horaria. */
+export type ChecklistSummary = {
+  id: number;
+  name: string;
+  date: string | null;
+  vehicle: string;
+  vehicle2: string;
+  driver: string;
+  location: string;
+  type: string;
+  type_label: string;
+  /** draft, audit (En Auditoría), done (Completado), cancel. */
+  state: string;
+  state_label: string;
+  audit_state: "audited" | "not_audited";
+  audited_by: string;
+  observation_count: number;
+  from_mobile: boolean;
+};
+
+/** Estado de un ítem: OK, Con Observaciones, No Aplica o No Revisado. */
+export type ChecklistLineStatus = "ok" | "not_ok" | "na" | "no";
+
+export type ChecklistLine = {
+  id: number;
+  number: number;
+  code: string;
+  status: ChecklistLineStatus;
+  observations: string;
+  tasks: string[];
+  maintenance_order: string;
+};
+
+export type ChecklistDetail = ChecklistSummary & {
+  odometer: number;
+  received_from: string;
+  delivered_to: string;
+  template: string;
+  notes: string;
+  audit_date: string | null;
+  audit_count: number;
+  /** Completado: se puede pasar a En Auditoría. */
+  can_audit: boolean;
+  /** En Auditoría: se corrigen los ítems y se completa. */
+  editable: boolean;
+  lines: ChecklistLine[];
+};
+
+export type ChecklistPage = { items: ChecklistSummary[]; total: number; page: number; page_size: number };
+
+export type ChecklistFilters = { q?: string; state?: string; audit?: string; type?: string; page?: number };
+
+export type ChecklistChanges = {
+  lines?: { id: number; status?: ChecklistLineStatus; observations?: string }[];
+  notes?: string;
+};
+
+/** Historial de Chequeos / Checklist (Auditores de Checklist): búsqueda por palabras y filtros. */
+export function odooGetChecklists(token: string, filters: ChecklistFilters) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== "") params.set(key, String(value));
+  }
+  const query = params.toString();
+  return maintenanceRequest<ChecklistPage>(`/checklists${query ? `?${query}` : ""}`, token, { method: "GET" });
+}
+
+export function odooGetChecklist(token: string, id: number) {
+  return maintenanceRequest<ChecklistDetail>(`/checklists/${id}`, token, { method: "GET" });
+}
+
+/** audit: Completado → En Auditoría · save: guarda ítems y notas · complete: guarda y completa la auditoría. */
+export function odooChecklistAction(
+  token: string,
+  id: number,
+  action: "audit" | "save" | "complete",
+  changes: ChecklistChanges = {},
+) {
+  return maintenanceRequest<ChecklistDetail>(`/checklists/${id}/${action}`, token, {
+    method: "POST",
+    body: action === "audit" ? undefined : JSON.stringify(changes),
   });
 }
 

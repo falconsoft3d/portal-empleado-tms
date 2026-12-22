@@ -2,9 +2,13 @@
 
 import { redirect } from "next/navigation";
 import {
+  odooChecklistAction,
   odooMaintenanceLineAction,
   odooMaintenanceState,
   odooSaveMaintenanceOrder,
+  type ChecklistChanges,
+  type ChecklistDetail,
+  type ChecklistLineStatus,
   type MaintenanceChanges,
   type MaintenanceLineChange,
   type MaintenanceOrderDetail,
@@ -122,4 +126,57 @@ export async function cambiarEstadoFicha(
   }
   const result = await odooMaintenanceState(odooToken, orderId, action);
   return result.ok ? result : { ok: false, error: errorMessage(result), data: saved };
+}
+
+// ── Chequeos / Checklist (Auditores de Checklist) ─────────────────────────
+
+export type ChecklistActionResult = { ok: true; data: ChecklistDetail } | { ok: false; error: string };
+
+const CHECKLIST_ERRORS: Record<string, string> = {
+  ...MAINTENANCE_ERRORS,
+  forbidden: "Solo los Auditores de Checklist pueden auditar chequeos desde el portal.",
+  not_found: "Este chequeo ya no está disponible.",
+  not_editable: "El chequeo ya no está En Auditoría. Recarga la página.",
+  invalid_action: "Esa acción no se puede realizar en el estado actual del chequeo. Recarga la página.",
+  validation: "Odoo rechazó los cambios. Revisa los ítems del chequeo.",
+};
+
+const LINE_STATUSES: ChecklistLineStatus[] = ["ok", "not_ok", "na", "no"];
+
+/** Deja solo las claves conocidas y con el tipo correcto: los datos vienen del navegador. */
+function sanitizeChecklistChanges(changes: unknown): ChecklistChanges | null {
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) return null;
+  const input = changes as Record<string, unknown>;
+  const clean: ChecklistChanges = {};
+  if (Array.isArray(input.lines)) {
+    clean.lines = [];
+    for (const raw of input.lines.slice(0, 500)) {
+      if (!raw || typeof raw !== "object") continue;
+      const item = raw as Record<string, unknown>;
+      if (!isId(item.id)) continue;
+      const line: NonNullable<ChecklistChanges["lines"]>[number] = { id: item.id };
+      if (LINE_STATUSES.includes(item.status as ChecklistLineStatus)) line.status = item.status as ChecklistLineStatus;
+      if (typeof item.observations === "string") line.observations = item.observations.slice(0, 2000);
+      clean.lines.push(line);
+    }
+  }
+  if (typeof input.notes === "string") clean.notes = input.notes.slice(0, 5000);
+  return clean;
+}
+
+/** audit: pasa a En Auditoría · save: guarda ítems y notas · complete: guarda y completa la auditoría. */
+export async function accionChecklist(
+  checklistId: number,
+  action: "audit" | "save" | "complete",
+  changes: ChecklistChanges | null = null,
+): Promise<ChecklistActionResult> {
+  const odooToken = await token();
+  if (!isId(checklistId) || !["audit", "save", "complete"].includes(action)) {
+    return { ok: false, error: CHECKLIST_ERRORS.invalid_action };
+  }
+  const clean = action === "audit" ? {} : sanitizeChecklistChanges(changes ?? {});
+  if (!clean) return { ok: false, error: CHECKLIST_ERRORS.invalid_value };
+  const result = await odooChecklistAction(odooToken, checklistId, action, clean);
+  if (result.ok) return result;
+  return { ok: false, error: (result.error === "validation" && result.message) || CHECKLIST_ERRORS[result.error] };
 }

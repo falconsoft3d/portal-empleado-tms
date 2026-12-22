@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRightIcon, PrinterIcon } from "@/components/icons";
+import { ArrowRightIcon, ClipboardCheckIcon, ExternalLinkIcon, PrinterIcon } from "@/components/icons";
 import { odooGetMaintenance, type MaintenanceOrder } from "@/lib/odoo";
 import { getSession } from "@/lib/session";
 import { PortalHeader, PortalHeaderSkeleton } from "../portal-header";
@@ -33,11 +33,33 @@ async function MaintenanceView() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Mantenimiento</h1>
           <p className="mt-1 text-sm text-muted">
-            Trabaja las fichas mecánicas que tienes asignadas como responsable y consulta tu historial.
+            Realiza chequeos, trabaja las fichas mecánicas que tienes asignadas y consulta los historiales.
           </p>
         </div>
         {result.ok ? (
           <>
+            {result.data.checklist_url && (
+              <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-5">
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold text-ink">Realizar Chequeo / Checklist</h2>
+                  <p className="mt-1 text-sm text-muted">
+                    Abre el checklist del vehículo para completarlo desde el celular o la computadora.
+                  </p>
+                </div>
+                <a
+                  href={result.data.checklist_url}
+                  target="_blank"
+                  rel="noopener"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3 text-sm font-medium text-white transition hover:bg-primary-hover"
+                >
+                  <ClipboardCheckIcon className="size-4" />
+                  Realizar chequeo
+                  <ExternalLinkIcon className="size-4" />
+                </a>
+              </section>
+            )}
+
+            {result.data.can_fichas !== false && (
             <section className="rounded-2xl border border-line bg-surface p-5">
               <h2 className="text-sm font-semibold text-ink">Fichas asignadas</h2>
               {result.data.active.length === 0 ? (
@@ -51,8 +73,11 @@ async function MaintenanceView() {
               )}
             </section>
 
+            )}
+
+            {result.data.can_fichas !== false && (
             <section className="rounded-2xl border border-line bg-surface p-5">
-              <h2 className="text-sm font-semibold text-ink">Historial</h2>
+              <h2 className="text-sm font-semibold text-ink">Historial de Fichas</h2>
               {result.data.history.length === 0 ? (
                 <p className="mt-2 text-sm text-muted">Todavía no tienes fichas finalizadas.</p>
               ) : (
@@ -63,6 +88,25 @@ async function MaintenanceView() {
                 </ul>
               )}
             </section>
+            )}
+
+            {result.data.can_checklists && (
+              <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-5">
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold text-ink">Historial de Chequeos / Checklist</h2>
+                  <p className="mt-1 text-sm text-muted">
+                    Todos los chequeos realizados: búscalos por vehículo, empleado o ubicación, ábrelos y audítalos.
+                  </p>
+                </div>
+                <Link
+                  href="/mantenimiento/checklists"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-medium text-ink transition hover:bg-surface-muted"
+                >
+                  Ver chequeos
+                  <ArrowRightIcon className="size-4" />
+                </Link>
+              </section>
+            )}
           </>
         ) : (
           <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">
