@@ -2,10 +2,12 @@
 
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, SpinnerIcon, XIcon } from "@/components/icons";
 import type { ActivityAnswers, ActivityDetail, ActivityResult } from "@/lib/odoo";
 import { enviarActividad } from "./actions";
+import { DEFAULT_FAILED_MESSAGE, DEFAULT_PASSED_MESSAGE } from "./activity-types";
+import { BackToMaterialLink } from "./back-to-material-link";
+import { RouletteGame } from "./roulette-game";
 
 const BLANK = /_{3,}/;
 const OPTION_LETTERS = ["A", "B", "C"];
@@ -20,12 +22,6 @@ function choiceClass(selected: boolean) {
       : "border-line bg-surface text-ink enabled:hover:border-accent"
   }`;
 }
-
-const DEFAULT_PASSED_MESSAGE = "¡Muy bien!";
-const DEFAULT_FAILED_MESSAGE = "Revisá el contenido y volvé a intentarlo.";
-
-const primaryLinkClass =
-  "inline-flex h-10 items-center rounded-xl bg-primary px-5 text-sm font-medium text-white transition hover:bg-primary-hover";
 
 const submitButtonClass =
   "flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-medium text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:px-8";
@@ -88,17 +84,8 @@ function QuestionCard({
   );
 }
 
-/** Vuelve al curso con la clase de la actividad abierta. El examen final no tiene clase: vuelve al curso. */
-function BackToMaterialLink({ activity }: { activity: ActivityDetail }) {
-  const course = `/capacitacion/${activity.course_id}`;
-  return (
-    <Link href={activity.content ? `${course}?clase=${activity.content.id}` : course} className={primaryLinkClass}>
-      {activity.content ? "Volver al material" : "Volver al curso"}
-    </Link>
-  );
-}
-
 export function ActivityPlayer({ activity }: { activity: ActivityDetail }) {
+  if (activity.type === "ruleta") return <RouletteGame activity={activity} />;
   return activity.type === "respuesta_escrita" ? (
     <WrittenActivityPlayer activity={activity} />
   ) : (

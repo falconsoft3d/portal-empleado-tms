@@ -310,7 +310,8 @@ export type ActivityType =
   | "ordenar"
   | "relacionar"
   | "marcar_incorrectas"
-  | "respuesta_escrita";
+  | "respuesta_escrita"
+  | "ruleta";
 
 export type CourseActivity = { id: number; name: string; type: ActivityType; passed: boolean };
 
@@ -436,7 +437,90 @@ export type ActivityDetail = {
   questions: { id: number; text: string; options: string[]; min_chars: number; max_chars: number }[];
   pairs: { id: number; text: string }[];
   written_answers: Record<string, string>;
+  /** Solo en "ruleta": reglas y temas del juego (las preguntas llegan una por una al girar). */
+  game: RouletteGame | null;
 };
+
+/** Íconos que RRHH elige para cada tema de la ruleta. */
+export type RouletteIcon =
+  | "gota"
+  | "sol"
+  | "ojo"
+  | "neumatico"
+  | "prohibido"
+  | "volante"
+  | "celular"
+  | "reloj"
+  | "luna"
+  | "alerta"
+  | "cono"
+  | "escudo";
+
+/** Tema de la ruleta: un sector de la rueda y una insignia para ganar. `color` es "#RRGGBB". */
+export type RouletteTheme = { id: number; name: string; color: string; icon: RouletteIcon };
+
+export type RouletteGame = { title: string; intro: string; lives: number; seconds: number; themes: RouletteTheme[] };
+
+/** Giro de la ruleta: tema elegido por Odoo y su pregunta (sin la respuesta correcta). */
+export type RouletteSpin = {
+  theme_id: number;
+  question: { id: number; text: string; options: string[] };
+  seconds_left: number;
+};
+
+/** Corrección de una jugada; `result` llega cuando la partida terminó (ganó todas las insignias o perdió las vidas). */
+export type RoulettePlay = {
+  correct: boolean;
+  timeout: boolean;
+  correct_option: string;
+  feedback: string;
+  lives: number;
+  won: number[];
+  finished: "won" | "lost" | null;
+  result?: { score: number; passed: boolean; min_score: number; message: string; allow_retry: boolean };
+};
+
+export type RouletteError = "unauthorized" | "not_found" | "no_game" | "invalid_data" | "unavailable";
+
+type RouletteResponse<K extends string, T> = ({ ok: true } & Record<K, T>) | { ok: false; error: RouletteError };
+
+async function odooRoulette<K extends string, T>(
+  token: string,
+  activityId: number,
+  action: "start" | "spin" | "answer",
+  key: K,
+  body?: unknown,
+): Promise<RouletteResponse<K, T>> {
+  try {
+    const { res, data } = await odooFetch(`/tms/api/portal/activities/${activityId}/game/${action}`, {
+      method: "POST",
+      token,
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.ok && data?.ok) return { ok: true, [key]: data[key] } as RouletteResponse<K, T>;
+    if (res.status === 401) return { ok: false, error: "unauthorized" };
+    if (res.status === 404) return { ok: false, error: "not_found" };
+    if (res.status === 409) return { ok: false, error: "no_game" };
+    if (res.status === 400) return { ok: false, error: "invalid_data" };
+    console.error(`[odoo] ruleta ${action}: respuesta inesperada`, res.status, data);
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error(`[odoo] ruleta ${action}: no se pudo conectar`, error);
+  }
+  return { ok: false, error: "unavailable" };
+}
+
+/** Empieza una partida nueva (descarta la anterior sin terminar). */
+export const odooRouletteStart = (token: string, activityId: number) =>
+  odooRoulette<"state", { lives: number; won: number[] }>(token, activityId, "start", "state");
+
+/** Gira la ruleta; si había una pregunta sin responder, Odoo devuelve la misma con el tiempo que le queda. */
+export const odooRouletteSpin = (token: string, activityId: number) =>
+  odooRoulette<"spin", RouletteSpin>(token, activityId, "spin", "spin");
+
+/** Responde la pregunta actual: opción "1"-"3", o `null` si se terminó el tiempo. */
+export const odooRouletteAnswer = (token: string, activityId: number, answer: string | null) =>
+  odooRoulette<"play", RoulettePlay>(token, activityId, "answer", "play", { answer });
 
 /**
  * Respuestas por id de pregunta: opción "1"-"3", texto, verdadero/falso, posición (ordenar), id de pareja

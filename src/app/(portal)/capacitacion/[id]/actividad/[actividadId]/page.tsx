@@ -64,7 +64,9 @@ async function ActivityView({ params }: Pick<Props, "params">) {
                 <p className="mt-1 text-xs text-muted">
                   {activity.type === "respuesta_escrita"
                     ? "Respondé con tus palabras. No hay respuestas correctas o incorrectas."
-                    : `Necesitas ${activity.min_score}% para aprobar.`}
+                    : activity.type === "ruleta"
+                      ? "Juntá todas las insignias para aprobar."
+                      : `Necesitas ${activity.min_score}% para aprobar.`}
                 </p>
               </div>
             </div>

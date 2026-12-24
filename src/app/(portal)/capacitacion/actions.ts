@@ -2,7 +2,15 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { odooFinishContent, odooSignCertificate, odooSubmitActivity, type ActivityAnswers } from "@/lib/odoo";
+import {
+  odooFinishContent,
+  odooRouletteAnswer,
+  odooRouletteSpin,
+  odooRouletteStart,
+  odooSignCertificate,
+  odooSubmitActivity,
+  type ActivityAnswers,
+} from "@/lib/odoo";
 import { getSession } from "@/lib/session";
 
 const FINISH_ERRORS: Record<string, string> = {
@@ -52,6 +60,47 @@ export async function enviarActividad(activityId: number, answers: ActivityAnswe
   }
   const result = await odooSubmitActivity(session.odooToken, activityId, clean);
   return result.ok ? result : { ok: false as const, error: SUBMIT_ERRORS[result.error] };
+}
+
+const ROULETTE_ERRORS: Record<string, string> = {
+  unauthorized: "Tu sesión expiró. Cierra sesión y vuelve a entrar.",
+  not_found: "Este juego ya no está disponible.",
+  no_game: "La partida se reinició. Vuelve a empezar el viaje.",
+  invalid_data: "No se pudo leer tu respuesta. Inténtalo de nuevo.",
+  unavailable: "No se pudo conectar con el servidor. Inténtalo de nuevo.",
+};
+
+async function rouletteSession(activityId: number) {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  return Number.isInteger(activityId) && activityId > 0 ? session.odooToken : null;
+}
+
+/** Ruleta: empieza una partida nueva. */
+export async function empezarRuleta(activityId: number) {
+  const token = await rouletteSession(activityId);
+  if (!token) return { ok: false as const, error: ROULETTE_ERRORS.not_found };
+  const result = await odooRouletteStart(token, activityId);
+  return result.ok ? result : { ok: false as const, error: ROULETTE_ERRORS[result.error] };
+}
+
+/** Ruleta: gira y trae el tema y la pregunta que eligió Odoo. */
+export async function girarRuleta(activityId: number) {
+  const token = await rouletteSession(activityId);
+  if (!token) return { ok: false as const, error: ROULETTE_ERRORS.not_found };
+  const result = await odooRouletteSpin(token, activityId);
+  return result.ok ? result : { ok: false as const, error: ROULETTE_ERRORS[result.error] };
+}
+
+/** Ruleta: responde la pregunta actual (`null` = se terminó el tiempo). */
+export async function responderRuleta(activityId: number, answer: string | null) {
+  const token = await rouletteSession(activityId);
+  if (!token) return { ok: false as const, error: ROULETTE_ERRORS.not_found };
+  if (answer !== null && !["1", "2", "3"].includes(answer)) {
+    return { ok: false as const, error: ROULETTE_ERRORS.invalid_data };
+  }
+  const result = await odooRouletteAnswer(token, activityId, answer);
+  return result.ok ? result : { ok: false as const, error: ROULETTE_ERRORS[result.error] };
 }
 
 const SIGN_ERRORS: Record<string, string> = {
