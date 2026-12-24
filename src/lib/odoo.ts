@@ -337,7 +337,7 @@ export type Course = {
   has_image: boolean;
   section_count: number;
   content_count: number;
-  /** Contenidos que el empleado marcó como terminados. */
+  /** Contenidos terminados: al aprobar todas sus actividades o, si no tienen, con el botón. */
   done_count: number;
 };
 
@@ -446,7 +446,7 @@ export type ActivityAnswers = Record<string, string | number | boolean>;
 
 /**
  * Corrección de un envío. `message` es la devolución general (vacía si RRHH no la cargó) y `feedback` la
- * devolución por pregunta (solo las que tienen texto), según si se acertó o no.
+ * devolución de las preguntas acertadas (solo las que tienen texto); de las erradas nunca llega la respuesta.
  */
 export type ActivityResult = {
   score: number;

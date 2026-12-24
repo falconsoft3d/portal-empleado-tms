@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, SpinnerIcon, XIcon } from "@/components/icons";
@@ -30,9 +30,21 @@ const primaryLinkClass =
 const submitButtonClass =
   "flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-medium text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:px-8";
 
+/** Etiqueta de las preguntas mal respondidas. */
+function ReviewTag({ className = "" }: { className?: string }) {
+  return (
+    <span
+      className={`inline-flex w-fit items-center gap-1 rounded-full bg-danger px-2.5 py-0.5 text-xs font-semibold text-surface ${className}`}
+    >
+      <XIcon className="size-3.5 shrink-0" />
+      Para repasar
+    </span>
+  );
+}
+
 /**
- * Tarjeta de una pregunta; tras corregir se marca en verde (acierto) o rojo (error) y, si RRHH la cargó,
- * muestra debajo la devolución de la pregunta.
+ * Tarjeta de una pregunta; tras corregir se marca en verde (acierto) o con "Para repasar" (error), sin decir
+ * nunca cuál era la respuesta. Si RRHH la cargó, muestra debajo la devolución de las acertadas.
  */
 function QuestionCard({
   number,
@@ -45,7 +57,7 @@ function QuestionCard({
   feedback?: string;
   children: ReactNode;
 }) {
-  const border = correct === undefined ? "border-line" : correct ? "border-success" : "border-danger";
+  const border = correct === undefined ? "border-line" : correct ? "border-success" : "border-danger ring-2 ring-danger/30";
   return (
     <li className={`rounded-2xl border bg-surface p-4 ${border}`}>
       <div className="flex items-start gap-3">
@@ -53,13 +65,10 @@ function QuestionCard({
           {number}
         </span>
         <div className="min-w-0 flex-1">
+          {correct === false && <ReviewTag className="mb-2" />}
           {children}
-          {feedback && correct !== undefined && (
-            <p
-              className={`mt-3 whitespace-pre-line rounded-lg px-3 py-2 text-sm ${
-                correct ? "bg-success-soft text-success" : "bg-danger-soft text-danger"
-              }`}
-            >
+          {feedback && correct && (
+            <p className="mt-3 whitespace-pre-line rounded-lg bg-success-soft px-3 py-2 text-sm text-success">
               {feedback}
             </p>
           )}
@@ -76,6 +85,16 @@ function QuestionCard({
         )}
       </div>
     </li>
+  );
+}
+
+/** Vuelve al curso con la clase de la actividad abierta. El examen final no tiene clase: vuelve al curso. */
+function BackToMaterialLink({ activity }: { activity: ActivityDetail }) {
+  const course = `/capacitacion/${activity.course_id}`;
+  return (
+    <Link href={activity.content ? `${course}?clase=${activity.content.id}` : course} className={primaryLinkClass}>
+      {activity.content ? "Volver al material" : "Volver al curso"}
+    </Link>
   );
 }
 
@@ -127,6 +146,16 @@ function ChoiceActivityPlayer({ activity }: { activity: ActivityDetail }) {
     });
   }
 
+  // Next conserva esta página al salir de ella: si ya se corrigió, al volver ("Repetir") tiene que arrancar de cero.
+  useEffect(() => {
+    if (!result) return;
+    return () => {
+      setResult(null);
+      setAnswers({});
+      setOrder(activity.questions.map((q) => q.id));
+    };
+  }, [result, activity.questions]);
+
   // Vuelve a cargar la actividad sin respuestas.
   function retry() {
     setResult(null);
@@ -145,6 +174,7 @@ function ChoiceActivityPlayer({ activity }: { activity: ActivityDetail }) {
   }
 
   const questionsById = new Map(activity.questions.map((q) => [q.id, q]));
+  const correctCount = result ? activity.questions.filter((q) => result.results[String(q.id)]).length : 0;
   const markedCount = activity.questions.filter((q) => answers[q.id] === true).length;
 
   return (
@@ -166,7 +196,7 @@ function ChoiceActivityPlayer({ activity }: { activity: ActivityDetail }) {
                     : "border-line enabled:hover:border-accent"
                   : correct
                     ? "border-success"
-                    : "border-danger";
+                    : "border-danger ring-2 ring-danger/30";
               return (
                 <li key={question.id}>
                   <button
@@ -203,6 +233,7 @@ function ChoiceActivityPlayer({ activity }: { activity: ActivityDetail }) {
                       </span>
                     )}
                   </button>
+                  {correct === false && <ReviewTag className="mt-1.5" />}
                 </li>
               );
             })}
@@ -369,19 +400,23 @@ function ChoiceActivityPlayer({ activity }: { activity: ActivityDetail }) {
         >
           <p className="flex items-center gap-2 text-lg font-semibold">
             {result.passed ? <CheckIcon className="size-5 shrink-0" /> : <XIcon className="size-5 shrink-0" />}
-            {result.passed ? "¡Actividad aprobada!" : "Todavía no alcanzas el mínimo"} ({result.score}%)
+            {result.passed
+              ? `¡Aprobaste con ${result.score}%!`
+              : `Obtuviste ${result.score}%. Necesitás ${result.min_score}% para aprobar.`}
           </p>
+          {correctCount < activity.questions.length && (
+            <p className="mt-2 text-sm font-medium">
+              Respondiste bien {correctCount} de {activity.questions.length}. Revisá las marcadas con ✗.
+            </p>
+          )}
           <p className="mt-2 whitespace-pre-line text-sm">
             {result.message || (result.passed ? DEFAULT_PASSED_MESSAGE : DEFAULT_FAILED_MESSAGE)}
           </p>
-          <p className="mt-2 text-xs opacity-80">
-            Obtuviste {result.score}% (mínimo {result.min_score}%).
-            {result.passed && activity.final && " Vuelve al curso para firmar y descargar tu certificado."}
-          </p>
+          {result.passed && activity.final && (
+            <p className="mt-2 text-xs opacity-80">Vuelve al curso para firmar y descargar tu certificado.</p>
+          )}
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link href={`/capacitacion/${activity.course_id}`} className={primaryLinkClass}>
-              Volver al curso
-            </Link>
+            <BackToMaterialLink activity={activity} />
             {!result.passed && result.allow_retry !== false && (
               <button
                 type="button"
@@ -491,9 +526,7 @@ function WrittenActivityPlayer({ activity }: { activity: ActivityDetail }) {
           </p>
           {activity.final && <p className="mt-2 text-sm">Vuelve al curso para firmar y descargar tu certificado.</p>}
           <div className="mt-4">
-            <Link href={`/capacitacion/${activity.course_id}`} className={primaryLinkClass}>
-              Volver al curso
-            </Link>
+            <BackToMaterialLink activity={activity} />
           </div>
         </div>
       ) : (

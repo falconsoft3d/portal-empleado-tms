@@ -18,17 +18,19 @@ import { getSession } from "@/lib/session";
 import { PortalHeader, PortalHeaderSkeleton } from "../../portal-header";
 import { ACTIVITY_TYPE_LABELS } from "../activity-types";
 import { CertificateCard } from "../certificate-card";
+import { classElementId } from "../class-anchor";
 import { CourseProgress } from "../course-progress";
 import { FinishContentButton } from "../finish-content-button";
+import { OpenClass } from "../open-class";
 
 export const metadata: Metadata = {
   title: "Curso · Portal del Empleado",
 };
 
-export default function CoursePage({ params }: PageProps<"/capacitacion/[id]">) {
+export default function CoursePage({ params, searchParams }: PageProps<"/capacitacion/[id]">) {
   return (
     <Suspense fallback={<CourseSkeleton />}>
-      <CourseView params={params} />
+      <CourseView params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -58,13 +60,16 @@ function driveEmbedUrl(url: string) {
   }
 }
 
-async function CourseView({ params }: Pick<PageProps<"/capacitacion/[id]">, "params">) {
+async function CourseView({ params, searchParams }: PageProps<"/capacitacion/[id]">) {
   const session = await getSession();
   if (!session) redirect("/login");
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
   const course = await odooGetCourse(session.odooToken, id);
   if (course === "not_found") notFound();
+
+  // "Volver al material" de una actividad: clase que se abre al entrar.
+  const classId = Number((await searchParams).clase);
 
   // Las clases se numeran de corrido en todo el curso (C1, C2, …).
   let classNumber = 0;
@@ -152,7 +157,7 @@ async function CourseView({ params }: Pick<PageProps<"/capacitacion/[id]">, "par
                 )}
                 <ul>
                   {section.contents.map((content) => (
-                    <li key={content.id} className="border-t border-line">
+                    <li key={content.id} id={classElementId(content.id)} className="scroll-mt-20 border-t border-line">
                       <ContentRow courseId={course.id} content={content} number={++classNumber} />
                     </li>
                   ))}
@@ -161,6 +166,7 @@ async function CourseView({ params }: Pick<PageProps<"/capacitacion/[id]">, "par
             ))}
 
             <FinalExamSection course={course} />
+            {Number.isInteger(classId) && classId > 0 && <OpenClass contentId={classId} />}
           </>
         )}
       </main>
@@ -274,7 +280,8 @@ function ContentRow({ courseId, content, number }: { courseId: number; content: 
     return src ? [{ line, src }] : [];
   });
   const otherLines = content.lines.filter((line) => !driveEmbedUrl(line.url));
-  const pendingActivities = content.activities.filter((activity) => !activity.passed).length;
+  const totalActivities = content.activities.length;
+  const passedActivities = content.activities.filter((activity) => activity.passed).length;
 
   return (
     <details className="group/content">
@@ -289,13 +296,16 @@ function ContentRow({ courseId, content, number }: { courseId: number; content: 
         >
           {content.done ? <CheckIcon className="size-4" /> : `C${number}`}
         </span>
-        <span className="min-w-0 flex-1 text-sm text-ink">{content.name}</span>
-        {pendingActivities > 0 && (
-          <span className="hidden shrink-0 items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-ink sm:inline-flex">
-            <PuzzleIcon className="size-3.5" />
-            {pendingActivities === 1 ? "Actividad pendiente" : `${pendingActivities} actividades pendientes`}
-          </span>
-        )}
+        <span className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+          <span className="block min-w-0 flex-1 text-sm text-ink">{content.name}</span>
+          {!content.done && passedActivities < totalActivities && (
+            <span className="mt-1 inline-flex items-center gap-1 rounded-lg bg-warning-soft px-2 py-0.5 text-xs font-medium text-ink sm:mt-0 sm:shrink-0">
+              <PuzzleIcon className="size-3.5 shrink-0" />
+              Pendiente: {passedActivities} de {totalActivities}{" "}
+              {totalActivities === 1 ? "actividad aprobada" : "actividades aprobadas"}
+            </span>
+          )}
+        </span>
         <ChevronDownIcon className="size-4 shrink-0 text-muted transition group-open/content:rotate-180" />
         {firstLine && <ShowButton link={firstLine} />}
       </summary>
@@ -392,7 +402,8 @@ function ContentRow({ courseId, content, number }: { courseId: number; content: 
             Terminado
           </p>
         ) : (
-          <FinishContentButton contentId={content.id} pendingActivities={pendingActivities > 0} />
+          // Con actividades, Odoo lo termina solo al aprobar la última; el botón queda para las clases sin ninguna.
+          totalActivities === 0 && <FinishContentButton contentId={content.id} />
         )}
       </div>
     </details>
