@@ -82,12 +82,12 @@ function odooHeaders(token?: string): HeadersInit {
   return headers;
 }
 
-async function odooFetch(path: string, init: RequestInit & { token?: string }) {
-  const { token, ...rest } = init;
+async function odooFetch(path: string, init: RequestInit & { token?: string; timeoutMs?: number }) {
+  const { token, timeoutMs = 10_000, ...rest } = init;
   const res = await fetch(odooUrl(path), {
     ...rest,
     headers: odooHeaders(token),
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const data = await res.json().catch(() => null);
   return { res, data };
@@ -895,6 +895,7 @@ export type MaintenanceError =
   | "not_editable"
   | "invalid_value"
   | "invalid_action"
+  | "timeout"
   | "unavailable";
 
 /** `message` trae el texto de Odoo para mostrar al empleado cuando `error` es "validation". */
@@ -902,9 +903,16 @@ export type MaintenanceResult<T> = { ok: true; data: T } | { ok: false; error: M
 
 const MAINTENANCE_ERRORS = ["not_editable", "invalid_value", "invalid_action", "invalid_json"];
 
+/** Guardar o cambiar el estado puede tardar más que una consulta. Menor que `maxDuration` de las páginas. */
+const MAINTENANCE_WRITE_TIMEOUT_MS = 45_000;
+
 async function maintenanceRequest<T>(path: string, token: string, init: RequestInit): Promise<MaintenanceResult<T>> {
   try {
-    const { res, data } = await odooFetch(`/tms/api/portal/maintenance${path}`, { ...init, token });
+    const { res, data } = await odooFetch(`/tms/api/portal/maintenance${path}`, {
+      ...init,
+      token,
+      timeoutMs: init.method === "POST" ? MAINTENANCE_WRITE_TIMEOUT_MS : undefined,
+    });
     if (res.ok && data?.ok) return { ok: true, data: data.data };
     if (res.status === 401) return { ok: false, error: "unauthorized" };
     if (res.status === 403) return { ok: false, error: "forbidden" };
@@ -919,6 +927,7 @@ async function maintenanceRequest<T>(path: string, token: string, init: RequestI
   } catch (error) {
     unstable_rethrow(error);
     console.error("[odoo] mantenimiento: no se pudo conectar", path, error);
+    if (error instanceof DOMException && error.name === "TimeoutError") return { ok: false, error: "timeout" };
   }
   return { ok: false, error: "unavailable" };
 }

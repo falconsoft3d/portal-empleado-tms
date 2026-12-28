@@ -9,6 +9,9 @@ import { PortalHeader, PortalHeaderSkeleton } from "../../../portal-header";
 import { checklistLoadError } from "../shared";
 import { ChecklistAudit } from "./checklist";
 
+/** Tiempo máximo de las acciones de la página (guardar, cambiar de estado). */
+export const maxDuration = 60;
+
 export const metadata: Metadata = {
   title: "Chequeo · Portal del Empleado",
 };

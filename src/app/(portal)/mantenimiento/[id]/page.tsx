@@ -9,6 +9,9 @@ import { PortalHeader, PortalHeaderSkeleton } from "../../portal-header";
 import { maintenanceLoadError } from "../errors";
 import { MaintenanceOrderForm } from "./order";
 
+/** Tiempo máximo de las acciones de la página (guardar, cambiar de estado). */
+export const maxDuration = 60;
+
 export const metadata: Metadata = {
   title: "Ficha mecánica · Portal del Empleado",
 };

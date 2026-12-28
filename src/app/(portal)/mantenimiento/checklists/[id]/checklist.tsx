@@ -65,6 +65,8 @@ export function ChecklistAudit({ initial }: { initial: ChecklistDetail }) {
   const editable = data.editable;
   const changes = editable ? changesOf(data, drafts, notes) : null;
   const dirty = changes !== null;
+  // El resultado de Auditar se muestra arriba, junto al botón: la lista de ítems es larga y abajo no se ve.
+  const [justStarted, setJustStarted] = useState(false);
 
   useEffect(() => {
     if (!dirty) return;
@@ -83,6 +85,7 @@ export function ChecklistAudit({ initial }: { initial: ChecklistDetail }) {
     setError(null);
     setSuccess(null);
     setBusy(key);
+    setJustStarted(key === "audit");
     startTransition(async () => {
       const result = await action();
       setBusy(null);
@@ -120,6 +123,22 @@ export function ChecklistAudit({ initial }: { initial: ChecklistDetail }) {
   }
 
   const pendingItems = Object.values(drafts).filter((draft) => draft.status === "no").length;
+
+  const notice = (error || success) && (
+    <>
+      {error && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">
+          <AlertIcon className="mt-0.5 size-4 shrink-0" />
+          <p className="whitespace-pre-line">{error}</p>
+        </div>
+      )}
+      {success && !error && (
+        <p role="status" className="rounded-xl bg-success-soft px-4 py-3 text-sm text-success">
+          {success}
+        </p>
+      )}
+    </>
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -177,6 +196,8 @@ export function ChecklistAudit({ initial }: { initial: ChecklistDetail }) {
         </section>
       )}
 
+      {(!editable || justStarted) && notice}
+
       <section className="rounded-2xl border border-line bg-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-ink">Ítems</h2>
@@ -227,17 +248,7 @@ export function ChecklistAudit({ initial }: { initial: ChecklistDetail }) {
         )}
       </section>
 
-      {error && (
-        <div role="alert" className="flex items-start gap-2 rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">
-          <AlertIcon className="mt-0.5 size-4 shrink-0" />
-          <p className="whitespace-pre-line">{error}</p>
-        </div>
-      )}
-      {success && !error && (
-        <p role="status" className="rounded-xl bg-success-soft px-4 py-3 text-sm text-success">
-          {success}
-        </p>
-      )}
+      {editable && !justStarted && notice}
 
       {editable && (
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">

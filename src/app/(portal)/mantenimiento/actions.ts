@@ -29,6 +29,7 @@ const MAINTENANCE_ERRORS: Record<string, string> = {
   invalid_value: "Algún dato no es válido. Revisa las fechas y vuelve a intentarlo.",
   invalid_action: "Esa acción no se puede realizar en el estado actual de la ficha. Recarga la página.",
   validation: "Odoo rechazó los cambios. Revisa los datos de la ficha.",
+  timeout: "Odoo tardó demasiado en responder. Recarga la página para ver si el cambio quedó guardado.",
   unavailable: "No se pudo conectar con el servidor. Inténtalo de nuevo.",
 };
 
